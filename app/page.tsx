@@ -34,10 +34,34 @@ import {
   AlertCircle,
   Loader2,
   ChevronDown,
+  Webhook,
 } from "lucide-react";
+import {
+  SiNodedotjs,
+  SiExpress,
+  SiJsonwebtokens,
+  SiSocketdotio,
+  SiAgora,
+  SiRedis,
+  SiRazorpay,
+  SiMongodb,
+  SiMongoose,
+  SiSupabase,
+  SiDocker,
+  SiCloudinary,
+  SiVercel,
+  SiRender,
+  SiJavascript,
+  SiTypescript,
+  SiReact,
+  SiNextdotjs,
+  SiTailwindcss,
+} from "react-icons/si";
+import { FaJava, FaAws } from "react-icons/fa6";
 import emailjs from "@emailjs/browser";
 import { useLenis } from "lenis/react";
 import InfiniteMarquee from "./components/InfiniteMarquee";
+import ProjectImageShowcase from "./components/ProjectImageShowcase";
 
 function subscribeTheme(callback: () => void) {
   const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -79,6 +103,8 @@ export default function Portfolio() {
   const [expandedCategories, setExpandedCategories] = useState<number[]>([]);
   const headerRef = useRef<HTMLElement>(null);
   const isInitialMount = useRef(true);
+  const isNavigatingRef = useRef(false);
+  const navTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Close mobile navigation menu on click outside
   useEffect(() => {
@@ -112,20 +138,30 @@ export default function Portfolio() {
       const shouldShowTop = scrolledToBottom || scrollY > 1000;
       setShowScrollTop((prev) => (prev !== shouldShowTop ? shouldShowTop : prev));
 
+      // Don't fight programmatic navigation while smooth scrolling to clicked link
+      if (isNavigatingRef.current) {
+        ticking = false;
+        return;
+      }
+
       if (windowHeight + scrollY >= fullHeight - 150) {
         setActiveSection((prev) => (prev !== "contact" ? "contact" : prev));
         ticking = false;
         return;
       }
 
-      const scrollPosition = scrollY + 140;
+      // Check sections from bottom to top using getBoundingClientRect (reliable across all layout modes)
       const sections = ["contact", "projects", "experience", "tech-stack", "hero"];
       for (const sectionId of sections) {
         const el = document.getElementById(sectionId);
-        if (el && scrollPosition >= el.offsetTop) {
-          setActiveSection((prev) => (prev !== sectionId ? sectionId : prev));
-          ticking = false;
-          return;
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          // Section top matches scroll-mt-24 (96px). 120px gives a natural, comfortable buffer.
+          if (rect.top <= 120) {
+            setActiveSection((prev) => (prev !== sectionId ? sectionId : prev));
+            ticking = false;
+            return;
+          }
         }
       }
 
@@ -140,9 +176,24 @@ export default function Portfolio() {
       }
     };
 
+    // User manual wheel/touch resets programmatic navigation lock
+    const handleUserInteraction = () => {
+      isNavigatingRef.current = false;
+      if (navTimeoutRef.current) {
+        clearTimeout(navTimeoutRef.current);
+      }
+    };
+
     window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("wheel", handleUserInteraction, { passive: true });
+    window.addEventListener("touchmove", handleUserInteraction, { passive: true });
+
     handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", handleUserInteraction);
+      window.removeEventListener("touchmove", handleUserInteraction);
+    };
   }, []);
 
   // Sync theme with HTML class whenever theme changes (soft 0.35s transition on user toggle)
@@ -210,6 +261,16 @@ export default function Portfolio() {
   ) => {
     e.preventDefault();
     setMobileMenuOpen(false);
+
+    // Lock scroll spy during programmatic navigation to eliminate button flicker/jitter
+    isNavigatingRef.current = true;
+    setActiveSection(targetId);
+
+    if (navTimeoutRef.current) clearTimeout(navTimeoutRef.current);
+    navTimeoutRef.current = setTimeout(() => {
+      isNavigatingRef.current = false;
+    }, 1100);
+
     const element = document.getElementById(targetId);
     if (element) {
       const isDesktop =
@@ -219,25 +280,43 @@ export default function Portfolio() {
 
       if (lenis && isDesktop) {
         lenis.scrollTo(element, {
-          offset: -85,
-          duration: 1.2,
+          offset: 0,
+          duration: 1.0,
           easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          onComplete: () => {
+            isNavigatingRef.current = false;
+          },
         });
       } else {
-        const topOffset = 85;
-        const elementPosition = element.getBoundingClientRect().top;
-        const offsetPosition =
-          elementPosition + (window.scrollY || window.pageYOffset) - topOffset;
-        window.scrollTo({
-          top: offsetPosition,
-          behavior: "smooth",
-        });
+        if (targetId === "hero") {
+          window.scrollTo({
+            top: 0,
+            behavior: "smooth",
+          });
+        } else {
+          const topOffset = 85;
+          const elementPosition = element.getBoundingClientRect().top;
+          const offsetPosition =
+            elementPosition + (window.scrollY || window.pageYOffset) - topOffset;
+          window.scrollTo({
+            top: Math.max(0, offsetPosition),
+            behavior: "smooth",
+          });
+        }
       }
       window.history.pushState(null, "", `#${targetId}`);
     }
   };
 
   const scrollToTop = () => {
+    isNavigatingRef.current = true;
+    setActiveSection("hero");
+
+    if (navTimeoutRef.current) clearTimeout(navTimeoutRef.current);
+    navTimeoutRef.current = setTimeout(() => {
+      isNavigatingRef.current = false;
+    }, 1100);
+
     const isDesktop =
       typeof window !== "undefined" &&
       window.innerWidth >= 768 &&
@@ -245,8 +324,11 @@ export default function Portfolio() {
 
     if (lenis && isDesktop) {
       lenis.scrollTo(0, {
-        duration: 1.2,
+        duration: 1.0,
         easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        onComplete: () => {
+          isNavigatingRef.current = false;
+        },
       });
     } else {
       window.scrollTo({
@@ -321,15 +403,15 @@ export default function Portfolio() {
       accent: "bg-[#A3E635] text-black dark:bg-[#A3E635]/15 dark:text-[#A3E635] dark:border-[#A3E635]/40",
       border: "border-black dark:border-[#27272A]",
       skills: [
-        { name: "Node.js", icon: Server },
-        { name: "Express.js", icon: Terminal },
-        { name: "REST APIs", icon: Zap },
-        { name: "JWT & RBAC", icon: KeyRound },
-        { name: "Socket.IO", icon: Radio },
-        { name: "Agora SDK", icon: Zap },
-        { name: "Redis", icon: Database },
-        { name: "BullMQ", icon: Clock },
-        { name: "Razorpay & Shiprocket", icon: ArrowUpRight },
+        { name: "Node.js", icon: SiNodedotjs },
+        { name: "Express.js", icon: SiExpress, iconClass: "scale-110" },
+        { name: "REST APIs", icon: Webhook, iconClass: "scale-110" },
+        { name: "JWT & RBAC", icon: SiJsonwebtokens, iconClass: "scale-115" },
+        { name: "Socket.IO", icon: SiSocketdotio, iconClass: "scale-125" },
+        { name: "Agora SDK", icon: SiAgora, iconClass: "scale-125" },
+        { name: "Redis", icon: SiRedis },
+        { name: "BullMQ", icon: Layers, iconClass: "scale-110" },
+        { name: "Razorpay & Shiprocket", icon: SiRazorpay, iconClass: "scale-110" },
       ],
     },
     {
@@ -338,12 +420,12 @@ export default function Portfolio() {
       accent: "bg-[#38BDF8] text-black dark:bg-[#38BDF8]/15 dark:text-[#38BDF8] dark:border-[#38BDF8]/40",
       border: "border-black dark:border-[#27272A]",
       skills: [
-        { name: "MongoDB & Mongoose", icon: Database },
-        { name: "Supabase", icon: Database },
-        { name: "Docker", icon: Layers },
-        { name: "AWS S3", icon: Server },
-        { name: "Cloudinary", icon: Layers },
-        { name: "Vercel & Render", icon: ArrowUpRight },
+        { name: "MongoDB & Mongoose", icon: SiMongodb },
+        { name: "Supabase", icon: SiSupabase },
+        { name: "Docker", icon: SiDocker },
+        { name: "AWS S3", icon: FaAws, iconClass: "scale-125" },
+        { name: "Cloudinary", icon: SiCloudinary },
+        { name: "Vercel & Render", icon: SiVercel },
       ],
     },
     {
@@ -352,12 +434,12 @@ export default function Portfolio() {
       accent: "bg-[#FFD23F] text-black dark:bg-[#FFD23F]/15 dark:text-[#FFD23F] dark:border-[#FFD23F]/40",
       border: "border-black dark:border-[#27272A]",
       skills: [
-        { name: "JavaScript (ES6+)", icon: Code2 },
-        { name: "TypeScript", icon: ShieldCheck },
-        { name: "Java", icon: Server },
-        { name: "React.js", icon: Layers },
-        { name: "Next.js", icon: Zap },
-        { name: "Tailwind CSS", icon: Code2 },
+        { name: "JavaScript (ES6+)", icon: SiJavascript },
+        { name: "TypeScript", icon: SiTypescript },
+        { name: "Java", icon: FaJava, iconClass: "scale-125" },
+        { name: "React.js", icon: SiReact, iconClass: "scale-110" },
+        { name: "Next.js", icon: SiNextdotjs },
+        { name: "Tailwind CSS", icon: SiTailwindcss },
       ],
     },
   ];
@@ -400,6 +482,7 @@ export default function Portfolio() {
       name: "MSSST Trust Platform",
       domain: "mssst.in",
       tagline: "Community welfare & verified membership platform",
+      images: ["mssst.png"], // Currently default: ACC.png (asset available: "mssst.png")
       accent: "bg-[#FFD23F] text-black dark:bg-[#FFD23F]/15 dark:text-[#FFD23F] dark:border-[#FFD23F]/40",
       stats: "50% Boilerplate Reduced",
       description:
@@ -417,6 +500,7 @@ export default function Portfolio() {
       name: "Lofi Radio",
       domain: "lofiradio.in",
       tagline: "Real-time sync web audio station & listener presence",
+      images: ["lofi.png"], // Currently default: ACC.png (asset available: "lofi.png")
       accent: "bg-[#A3E635] text-black dark:bg-[#A3E635]/15 dark:text-[#A3E635] dark:border-[#A3E635]/40",
       stats: "1-Hour Cache",
       description:
@@ -434,6 +518,7 @@ export default function Portfolio() {
       name: "Amrawati Computer Center",
       domain: "amrawaticomputer.org",
       tagline: "Full-stack digital service hub, training portal & admin ecosystem",
+      images: ["ACC.png"], // Currently default: ACC.png (asset available: "ACC.png")
       accent: "bg-[#a684ff] text-black dark:bg-[#a684ff]/15 dark:text-[#a684ff] dark:border-[#a684ff]/40",
       stats: "Admin Panel",
       description:
@@ -451,6 +536,7 @@ export default function Portfolio() {
       name: "Success Library",
       domain: "successlibrary.in",
       tagline: "Smart study facility & concurrent seat management system",
+      images: ["library.png"], // Currently default: ACC.png (asset available: "library.png")
       accent: "bg-[#38BDF8] text-black dark:bg-[#38BDF8]/15 dark:text-[#38BDF8] dark:border-[#38BDF8]/40",
       stats: "Concurrent Booking",
       description:
@@ -468,6 +554,7 @@ export default function Portfolio() {
       name: "Hello Her",
       domain: "helloher.in",
       tagline: "Real-time communication, voice calling & live events platform",
+      images: ["hello.png"], // Currently default: ACC.png (asset available: "hello.png")
       accent: "bg-[#EC4899] text-black dark:bg-[#EC4899]/15 dark:text-[#EC4899] dark:border-[#EC4899]/40",
       stats: "Low-Latency WebRTC",
       description:
@@ -485,6 +572,7 @@ export default function Portfolio() {
       name: "Future Past E-Commerce",
       domain: "futurepast.in",
       tagline: "Transactional order management & logistics workflow",
+      images: ["futurePast.png"], // Currently default: ACC.png (asset available: "futurePast.png")
       accent: "bg-[#F97316] text-black dark:bg-[#F97316]/15 dark:text-[#F97316] dark:border-[#F97316]/40",
       stats: "Shiprocket Integration",
       description:
@@ -536,20 +624,33 @@ export default function Portfolio() {
               )}
             </button>
 
-            {/* Mobile Hamburger Toggle */}
+            {/* Mobile Hamburger Toggle with tactile press & icon transition */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden h-10.5 w-10.5 flex items-center justify-center bg-white dark:bg-[#18181B] text-black dark:text-zinc-100 border-[3px] border-black dark:border-[#27272A] shadow-[3px_3px_0_0_#000] cursor-pointer"
+              className="md:hidden h-10.5 w-10.5 flex items-center justify-center bg-white dark:bg-[#18181B] text-black dark:text-zinc-100 border-[3px] border-black dark:border-[#27272A] shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all cursor-pointer"
               aria-label="Toggle navigation drawer"
+              aria-expanded={mobileMenuOpen}
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <span
+                className={`transition-transform duration-200 ease-out flex items-center justify-center ${
+                  mobileMenuOpen ? "rotate-90 scale-95" : "rotate-0 scale-100"
+                }`}
+              >
+                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-t-[3px] border-black dark:border-[#27272A] bg-[#FFFDF5] dark:bg-[#0E0E10] p-4 flex flex-col gap-3">
+        {/* Mobile Navigation Drawer - positioned absolute as an overlay to prevent document layout shift */}
+        <div
+          className={`md:hidden absolute top-full left-0 right-0 w-full bg-[#FFFDF5] dark:bg-[#0E0E10] border-b-[3px] border-black dark:border-[#27272A] shadow-[0_8px_0_0_#000] transition-all duration-300 ease-in-out z-50 ${
+            mobileMenuOpen
+              ? "max-h-[85vh] opacity-100 pointer-events-auto overflow-y-auto"
+              : "max-h-0 opacity-0 pointer-events-none overflow-hidden"
+          }`}
+        >
+          <div className="p-4 flex flex-col gap-3">
             <a
               href="#hero"
               onClick={(e) => handleSmoothScroll(e, "hero")}
@@ -604,17 +705,17 @@ export default function Portfolio() {
               <CheckCircle className="w-4 h-4" /> Available for Hire in Bengaluru
             </div>
           </div>
-        )}
+        </div>
       </header>
 
-      {/* Backdrop overlay on mobile: closes navbar on tap outside */}
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] md:hidden"
-          aria-hidden="true"
-        />
-      )}
+      {/* Backdrop overlay on mobile: smooth fade in/out, closes navbar on tap outside */}
+      <div
+        onClick={() => setMobileMenuOpen(false)}
+        className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] md:hidden transition-opacity duration-300 ${
+          mobileMenuOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+        aria-hidden={!mobileMenuOpen}
+      />
 
       {/* Main Layout Container (Sidebar + Content Grid) */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row gap-8">
@@ -653,7 +754,7 @@ export default function Portfolio() {
               <a
                 href="#hero"
                 onClick={(e) => handleSmoothScroll(e, "hero")}
-                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all cursor-pointer ${activeSection === "hero"
+                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all duration-200 ease-out cursor-pointer ${activeSection === "hero"
                   ? "bg-[#FFD23F] text-black border-[2px] border-black shadow-[3px_3px_0_0_#000] translate-x-1"
                   : "hover:bg-[#FFD23F] hover:text-black border-[2px] border-transparent hover:border-black text-black dark:text-zinc-200"
                   }`}
@@ -663,7 +764,7 @@ export default function Portfolio() {
               <a
                 href="#tech-stack"
                 onClick={(e) => handleSmoothScroll(e, "tech-stack")}
-                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all cursor-pointer ${activeSection === "tech-stack"
+                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all duration-200 ease-out cursor-pointer ${activeSection === "tech-stack"
                   ? "bg-[#A3E635] text-black border-[2px] border-black shadow-[3px_3px_0_0_#000] translate-x-1"
                   : "hover:bg-[#A3E635] hover:text-black border-[2px] border-transparent hover:border-black text-black dark:text-zinc-200"
                   }`}
@@ -673,7 +774,7 @@ export default function Portfolio() {
               <a
                 href="#experience"
                 onClick={(e) => handleSmoothScroll(e, "experience")}
-                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all cursor-pointer ${activeSection === "experience"
+                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all duration-200 ease-out cursor-pointer ${activeSection === "experience"
                   ? "bg-[#38BDF8] text-black border-[2px] border-black shadow-[3px_3px_0_0_#000] translate-x-1"
                   : "hover:bg-[#38BDF8] hover:text-black border-[2px] border-transparent hover:border-black text-black dark:text-zinc-200"
                   }`}
@@ -683,7 +784,7 @@ export default function Portfolio() {
               <a
                 href="#projects"
                 onClick={(e) => handleSmoothScroll(e, "projects")}
-                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all cursor-pointer ${activeSection === "projects"
+                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all duration-200 ease-out cursor-pointer ${activeSection === "projects"
                   ? "bg-[#FF6B6B] text-black border-[2px] border-black shadow-[3px_3px_0_0_#000] translate-x-1"
                   : "hover:bg-[#FF6B6B] hover:text-black border-[2px] border-transparent hover:border-black text-black dark:text-zinc-200"
                   }`}
@@ -693,7 +794,7 @@ export default function Portfolio() {
               <a
                 href="#contact"
                 onClick={(e) => handleSmoothScroll(e, "contact")}
-                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all cursor-pointer ${activeSection === "contact"
+                className={`flex items-center gap-3 px-3 py-2 text-sm font-mono font-bold transition-all duration-200 ease-out cursor-pointer ${activeSection === "contact"
                   ? "bg-[#C084FC] text-black border-[2px] border-black shadow-[3px_3px_0_0_#000] translate-x-1"
                   : "hover:bg-[#C084FC] hover:text-black border-[2px] border-transparent hover:border-black text-black dark:text-zinc-200"
                   }`}
@@ -744,7 +845,7 @@ export default function Portfolio() {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 flex flex-col gap-12 w-full overflow-hidden">
+        <main className="flex-1 flex flex-col gap-12 min-w-0 pr-2.5 pb-2.5">
           {/* SECTION 1: HERO COMMAND CENTER SECTION */}
           <section id="hero" className="w-full scroll-mt-24">
             <div className="bg-white dark:bg-[#18181B] border-[3px] border-black dark:border-[#27272A] shadow-[8px_8px_0_0_#000] p-6 sm:p-8">
@@ -861,7 +962,7 @@ export default function Portfolio() {
                 return (
                   <div
                     key={catIdx}
-                    className="bg-white dark:bg-[#18181B] border-[3px] border-black dark:border-[#27272A] shadow-[6px_6px_0_0_#000] p-4 sm:p-6"
+                    className="bg-white dark:bg-[#18181B] border-[3px] border-black dark:border-[#27272A] shadow-[8px_8px_0_0_#000] p-4 sm:p-6"
                   >
                     {/* Header: clickable button on mobile to toggle collapse, static header on desktop */}
                     <div
@@ -906,7 +1007,7 @@ export default function Portfolio() {
                         }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
+                        <div className="pt-4 pr-1.5 pb-1.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
                           {cat.skills.map((skill, sIdx) => {
                             const Icon = skill.icon;
                             return (
@@ -915,8 +1016,8 @@ export default function Portfolio() {
                                 className="flex items-center justify-between p-3 bg-[#FFFDF5] dark:bg-[#18181B] border-[2px] border-black dark:border-[#27272A] shadow-[3px_3px_0_0_#000] hover:-translate-y-0.5 hover:translate-x-0.5 hover:shadow-[4px_4px_0_0_#000] transition-all cursor-default group"
                               >
                                 <div className="flex items-center gap-3 min-w-0">
-                                  <div className="p-2 bg-white dark:bg-[#27272A] border-[1.5px] border-black dark:border-[#27272A] text-black dark:text-zinc-100 group-hover:bg-[#FFD23F] group-hover:text-black transition-colors shrink-0">
-                                    <Icon className="w-4 h-4" />
+                                  <div className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center bg-white dark:bg-[#27272A] border-[1.5px] border-black dark:border-[#27272A] text-black dark:text-zinc-100 group-hover:bg-[#FFD23F] group-hover:text-black transition-colors shrink-0">
+                                    <Icon className={`w-4.5 h-4.5 sm:w-5 sm:h-5 transition-transform ${skill.iconClass || ""}`} />
                                   </div>
                                   <span className="font-mono text-xs sm:text-sm font-bold text-black dark:text-zinc-100 truncate tracking-tight">
                                     {skill.name}
@@ -955,7 +1056,7 @@ export default function Portfolio() {
               {workExperience.map((job, idx) => (
                 <div
                   key={idx}
-                  className="bg-white dark:bg-[#18181B] border-[3px] border-black dark:border-[#27272A] shadow-[5px_5px_0_0_#000] p-6 relative"
+                  className="bg-white dark:bg-[#18181B] border-[3px] border-black dark:border-[#27272A] shadow-[8px_8px_0_0_#000] p-6 relative"
                 >
                   {/* Top Bar with Role & Meta */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-[2px] border-black dark:border-[#27272A]">
@@ -1046,6 +1147,16 @@ export default function Portfolio() {
                         {proj.stats}
                       </span>
                     </div>
+
+                    {/* Interactive Project Screenshot Showcase with 3D Parallax & Lightbox */}
+                    <ProjectImageShowcase
+                      name={proj.name}
+                      domain={proj.domain}
+                      images={proj.images}
+                      liveUrl={proj.liveUrl}
+                      repoUrl={proj.repoUrl}
+                      accent={proj.accent}
+                    />
 
                     {/* Content */}
                     <div className="p-6">

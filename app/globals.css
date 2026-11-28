@@ -206,3 +206,17 @@ input[type="button"],
 ::-webkit-scrollbar-thumb:hover {
   background: #FFD23F;
 }
+
+/* Magic UI / Aceternity 3D Card & Beam Helpers */
+@keyframes border-beam {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
